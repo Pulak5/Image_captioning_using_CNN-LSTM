@@ -1,0 +1,33 @@
+paths:
+  data_dir: "data/flickr8k"
+  images_dir: "data/flickr8k/Images"
+  captions_file: "data/flickr8k/captions.txt"
+  splits_dir: "data/flickr8k"
+  checkpoint_dir: "checkpoints"
+  output_dir: "outputs"
+
+data:
+  min_word_freq: 3
+  max_caption_len: 30
+  image_size: 224
+  batch_size: 64
+  num_workers: 4
+  seed: 42
+
+model:
+  encoder_dim: 2048
+  attention_dim: 512
+  embed_dim: 512
+  decoder_dim: 512
+  dropout: 0.5
+
+training:
+  epochs: 20
+  encoder_lr: 1.0e-4
+  decoder_lr: 4.0e-4
+  weight_decay: 1.0e-4
+  grad_clip: 5.0
+  alpha_c: 1.0
+  fine_tune_encoder: false
+  fine_tune_from_epoch: 10
+  beam_size: 3
