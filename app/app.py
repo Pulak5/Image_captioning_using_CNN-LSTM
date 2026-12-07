@@ -83,7 +83,7 @@ st.markdown(
 )
 
 
-HF_REPO_ID = "Pulak5/flickr8k-cnn-lstm-attention"
+HF_REPO_ID = "Pulak15/flickr8k-cnn-lstm-attention"
 
 
 def ensure_artifacts_available(

@@ -57,14 +57,17 @@ Input Image (3 × 224 × 224)
 
 2. **Attention (`src/attention.py` — `BahdanauAttention`):**
    - Computes additive alignment scores between the 196 spatial locations $a_i$ and the previous decoder hidden state $h_{t-1}$:
+
      $$e_{t,i} = v_a^\top \text{ReLU}(W_e a_i + W_d h_{t-1}), \quad \alpha_t = \text{softmax}(e_t)$$
+
    - Produces the weighted spatial context vector $z_t = \sum_{i=1}^{196} \alpha_{t,i} a_i$ and attention weights $\alpha_t \in \mathbb{R}^{196}$.
 
 3. **Decoder (`src/decoder.py` — `LSTMDecoderWithAttention`):**
    - Initializes $(h_0, c_0)$ via linear projections of the mean spatial features $\frac{1}{196}\sum_i a_i$.
    - Embeds input tokens into $512$-dimensional vectors, computes a learned sigmoid context gate $\beta_t = \sigma(W_\beta h_{t-1})$ applied to $z_t$, and steps a $512$-dimensional `nn.LSTMCell` with dropout ($0.5$) before projecting to vocabulary logits.
-   - Trained with packed `CrossEntropyLoss(ignore_index=0)` plus doubly stochastic attention regularization:
-     $$\mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \cdot \mathbb{E}\left[\left(1 - \sum_t \alpha_{t,i}\right)^2\right], \quad \alpha_c = 1.0$$
+   - Trained with packed `CrossEntropyLoss(ignore_index=0)` plus doubly stochastic attention regularization ($\alpha_c = 1.0$):
+
+     $$\mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \cdot \mathbb{E}\left[\left(1 - \sum_t \alpha_{t,i}\right)^2\right]$$
 
 4. **Inference (`src/model.py`):**
    - **Greedy Decoding:** Selects the highest-probability token at each step up to `max_len`.
@@ -138,8 +141,8 @@ image-captioning-cnn-lstm/
 
 ### 1. Clone the Repository
 ```bash
-git clone <repository-url>
-cd image-captioning-cnn-lstm
+git clone https://github.com/Pulak5/Image_captioning_using_CNN-LSTM.git
+cd Image_captioning_using_CNN-LSTM
 ```
 
 ### 2. Create a Python 3.10+ Environment
@@ -189,7 +192,7 @@ If the official split files are not present, `load_flickr8k_splits()` generates 
 
 Pretrained Flickr8k weights (`best_model.pth`) and the corresponding vocabulary (`vocab.json`) are hosted on Hugging Face Hub:
 
-- **Model Repository:** [Pulak5/flickr8k-cnn-lstm-attention](https://huggingface.co/Pulak5/flickr8k-cnn-lstm-attention)
+- **Model Repository:** [Pulak15/flickr8k-cnn-lstm-attention](https://huggingface.co/Pulak15/flickr8k-cnn-lstm-attention)
 
 You do **not** need to download the weights manually. Running either `streamlit run app/app.py` or `python -m src.evaluate` automatically fetches `best_model.pth` and `vocab.json` into `checkpoints/` on first run if they are not already present locally.
 
