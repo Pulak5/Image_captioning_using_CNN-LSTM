@@ -185,6 +185,16 @@ If the official split files are not present, `load_flickr8k_splits()` generates 
 
 ---
 
+## Pretrained Model Weights
+
+Pretrained Flickr8k weights (`best_model.pth`) and the corresponding vocabulary (`vocab.json`) are hosted on Hugging Face Hub:
+
+- **Model Repository:** [Pulak5/flickr8k-cnn-lstm-attention](https://huggingface.co/Pulak5/flickr8k-cnn-lstm-attention)
+
+You do **not** need to download the weights manually. Running either `streamlit run app/app.py` or `python -m src.evaluate` automatically fetches `best_model.pth` and `vocab.json` into `checkpoints/` on first run if they are not already present locally.
+
+---
+
 ## Usage Guide
 
 ### 1. Training
@@ -214,11 +224,7 @@ python -m src.evaluate --config configs/config.yaml --checkpoint checkpoints/bes
 Outputs are saved to `outputs/test_evaluation.json` and `outputs/sample_attentions/`.
 
 ### 3. Interactive Streamlit Web App
-Ensure your trained model checkpoint and vocabulary are placed at:
-- `checkpoints/best_model.pth`
-- `checkpoints/vocab.json`
-
-Then launch the Streamlit interface:
+Launch the Streamlit interface (automatically downloads `checkpoints/best_model.pth` and `checkpoints/vocab.json` from Hugging Face Hub if not already present locally):
 ```bash
 streamlit run app/app.py
 ```

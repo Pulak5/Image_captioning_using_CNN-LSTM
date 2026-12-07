@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import streamlit as st
 import torch
+from huggingface_hub import hf_hub_download
 from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -82,17 +83,50 @@ st.markdown(
 )
 
 
+HF_REPO_ID = "Pulak5/flickr8k-cnn-lstm-attention"
+
+
+def ensure_artifacts_available(
+    checkpoint_path: str | Path,
+    vocab_path: str | Path,
+    repo_id: str = HF_REPO_ID,
+) -> None:
+    """Download pretrained checkpoint and vocabulary from Hugging Face Hub if missing."""
+    ckpt_path = Path(checkpoint_path)
+    v_path = Path(vocab_path)
+
+    if not ckpt_path.is_file():
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        hf_hub_download(
+            repo_id=repo_id,
+            filename="best_model.pth",
+            local_dir=str(ckpt_path.parent),
+        )
+
+    if not v_path.is_file():
+        v_path.parent.mkdir(parents=True, exist_ok=True)
+        hf_hub_download(
+            repo_id=repo_id,
+            filename="vocab.json",
+            local_dir=str(v_path.parent),
+        )
+
+
 @st.cache_resource(show_spinner="Loading model checkpoint and vocabulary...")
 def load_model_and_vocab(
     checkpoint_path_str: str,
 ) -> tuple[ImageCaptioningModel, Vocabulary, int, torch.device]:
     checkpoint_path = Path(checkpoint_path_str)
-    if not checkpoint_path.is_file():
-        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-
     vocab_path = checkpoint_path.parent / "vocab.json"
     if not vocab_path.is_file():
-        vocab_path = PROJECT_ROOT / "checkpoints" / "vocab.json"
+        fallback_vocab = PROJECT_ROOT / "checkpoints" / "vocab.json"
+        if fallback_vocab.is_file():
+            vocab_path = fallback_vocab
+
+    ensure_artifacts_available(checkpoint_path, vocab_path)
+
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
     if not vocab_path.is_file():
         raise FileNotFoundError(f"Vocabulary file not found: {vocab_path}")
 
@@ -164,9 +198,15 @@ def main() -> None:
         st.info("Upload an image above to generate a caption and inspect attention maps.")
         return
 
+    checkpoint_path = Path(checkpoint_input)
+    vocab_path = checkpoint_path.parent / "vocab.json"
+    if not checkpoint_path.is_file() or not vocab_path.is_file():
+        with st.spinner("Downloading pretrained checkpoint from Hugging Face Hub..."):
+            ensure_artifacts_available(checkpoint_path, vocab_path)
+
     try:
         model, vocab, max_len, device = load_model_and_vocab(checkpoint_input)
-    except FileNotFoundError as exc:
+    except Exception as exc:
         st.error(str(exc))
         return
 

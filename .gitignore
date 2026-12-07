@@ -1,7 +1,8 @@
 # ==========================================
 # Model Checkpoints & Weights
 # ==========================================
-checkpoints/
+checkpoints/*.pth
+checkpoints/.cache/
 *.pth
 *.pt
 *.ckpt

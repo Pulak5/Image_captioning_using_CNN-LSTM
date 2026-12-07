@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 import nltk
 import torch
 import yaml
+from huggingface_hub import hf_hub_download
 from nltk.translate.bleu_score import SmoothingFunction, corpus_bleu
 from nltk.translate.meteor_score import meteor_score
 from tqdm import tqdm
@@ -17,6 +18,37 @@ from src.dataset import Flickr8kDataset, get_transforms, load_flickr8k_splits
 from src.model import ImageCaptioningModel
 from src.visualize import plot_attention_overlay
 from src.vocab import Vocabulary
+
+
+HF_REPO_ID = "Pulak5/flickr8k-cnn-lstm-attention"
+
+
+def ensure_artifacts_available(
+    checkpoint_path: str | Path,
+    vocab_path: str | Path,
+    repo_id: str = HF_REPO_ID,
+) -> None:
+    """Download pretrained checkpoint and vocabulary from Hugging Face Hub if missing."""
+    ckpt_path = Path(checkpoint_path)
+    v_path = Path(vocab_path)
+
+    if not ckpt_path.is_file():
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading best_model.pth from {repo_id} to {ckpt_path.parent}...")
+        hf_hub_download(
+            repo_id=repo_id,
+            filename="best_model.pth",
+            local_dir=str(ckpt_path.parent),
+        )
+
+    if not v_path.is_file():
+        v_path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading vocab.json from {repo_id} to {v_path.parent}...")
+        hf_hub_download(
+            repo_id=repo_id,
+            filename="vocab.json",
+            local_dir=str(v_path.parent),
+        )
 
 
 def _ensure_nltk_resources() -> None:
@@ -80,7 +112,10 @@ def main() -> None:
     checkpoint_path = Path(args.checkpoint)
     vocab_path = checkpoint_path.parent / "vocab.json"
     if not vocab_path.is_file():
-        vocab_path = Path(paths_cfg["checkpoint_dir"]) / "vocab.json"
+        fallback_vocab = Path(paths_cfg["checkpoint_dir"]) / "vocab.json"
+        if fallback_vocab.is_file():
+            vocab_path = fallback_vocab
+    ensure_artifacts_available(checkpoint_path, vocab_path)
     vocab = Vocabulary.load(vocab_path)
 
     images_dir, captions_map, splits = load_flickr8k_splits(
