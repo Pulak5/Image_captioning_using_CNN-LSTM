@@ -28,40 +28,39 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        .stApp {
-            background-color: #F8FAFC;
-            color: #0F172A;
-        }
         [data-testid="stSidebar"] {
-            background-color: #FFFFFF;
-            border-right: 1px solid #E2E8F0;
+            border-right: 1px solid rgba(128, 128, 128, 0.2);
+        }
+        [data-testid="stFileUploaderDropzone"] {
+            border-radius: 12px;
         }
         .caption-card {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
+            background-color: var(--secondary-background-color);
+            border: 1px solid rgba(128, 128, 128, 0.25);
             border-radius: 12px;
             padding: 1.5rem;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
         }
         .caption-label {
             font-size: 0.78rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.06em;
-            color: #64748B;
+            color: var(--text-color);
+            opacity: 0.68;
             margin-bottom: 0.5rem;
         }
         .caption-text {
             font-size: 1.35rem;
             font-weight: 600;
             line-height: 1.45;
-            color: #0F172A;
+            color: var(--text-color);
             margin-bottom: 1.25rem;
         }
         .metrics-row {
             display: flex;
             gap: 1.5rem;
-            border-top: 1px solid #F1F5F9;
+            border-top: 1px solid rgba(128, 128, 128, 0.2);
             padding-top: 1rem;
         }
         .metric-item {
@@ -69,12 +68,13 @@ st.markdown(
         }
         .metric-name {
             font-size: 0.75rem;
-            color: #64748B;
+            color: var(--text-color);
+            opacity: 0.68;
         }
         .metric-val {
             font-size: 1.05rem;
             font-weight: 600;
-            color: #1E293B;
+            color: var(--text-color);
         }
     </style>
     """,
@@ -112,6 +112,7 @@ def load_model_and_vocab(
         decoder_dim=int(model_cfg.get("decoder_dim", 512)),
         dropout=float(model_cfg.get("dropout", 0.5)),
         fine_tune_encoder=False,
+        pretrained=False,
     ).to(device)
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
@@ -195,7 +196,7 @@ def main() -> None:
 
     col_img, col_cap = st.columns([1, 1.15], gap="large")
     with col_img:
-        st.image(pil_image, caption="Uploaded Image", use_container_width=True)
+        st.image(pil_image, caption="Uploaded Image", width="stretch")
 
     with col_cap:
         strategy_label = (
@@ -239,7 +240,7 @@ def main() -> None:
             alphas=alphas,
             image_size=224,
         )
-        st.pyplot(fig, use_container_width=True)
+        st.pyplot(fig, width="stretch")
         plt.close(fig)
 
 

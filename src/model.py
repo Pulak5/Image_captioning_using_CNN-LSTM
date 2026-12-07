@@ -22,9 +22,14 @@ class ImageCaptioningModel(nn.Module):
         decoder_dim: int = 512,
         dropout: float = 0.5,
         fine_tune_encoder: bool = False,
+        pretrained: bool = True,
     ) -> None:
         super().__init__()
-        self.encoder = CNNEncoder(encoded_image_size=14, fine_tune=fine_tune_encoder)
+        self.encoder = CNNEncoder(
+            encoded_image_size=14,
+            fine_tune=fine_tune_encoder,
+            pretrained=pretrained,
+        )
         self.decoder = LSTMDecoderWithAttention(
             vocab_size=vocab_size,
             embed_dim=embed_dim,

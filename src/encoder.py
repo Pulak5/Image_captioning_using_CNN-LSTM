@@ -8,11 +8,17 @@ from torchvision.models import ResNet50_Weights, resnet50
 class CNNEncoder(nn.Module):
     """ResNet-50 spatial feature extractor producing a 14x14 grid of 2048-d vectors."""
 
-    def __init__(self, encoded_image_size: int = 14, fine_tune: bool = False) -> None:
+    def __init__(
+        self,
+        encoded_image_size: int = 14,
+        fine_tune: bool = False,
+        pretrained: bool = True,
+    ) -> None:
         super().__init__()
         self.encoded_image_size = encoded_image_size
 
-        resnet = resnet50(weights=ResNet50_Weights.DEFAULT)
+        weights = ResNet50_Weights.DEFAULT if pretrained else None
+        resnet = resnet50(weights=weights)
         # Remove final AdaptiveAvgPool2d and Linear classification head
         modules = list(resnet.children())[:-2]
         self.resnet = nn.Sequential(*modules)

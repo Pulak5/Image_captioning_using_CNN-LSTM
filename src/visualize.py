@@ -70,7 +70,7 @@ def plot_attention_overlay(
 
         ax.imshow(img_array)
         ax.imshow(upsampled, cmap="jet", alpha=0.5)
-        ax.set_title(words[idx], fontsize=11, fontweight="semibold", pad=6)
+        ax.set_title(words[idx], fontsize=11, fontweight="bold", pad=6)
         ax.axis("off")
 
     for idx in range(num_words, len(axes_flat)):

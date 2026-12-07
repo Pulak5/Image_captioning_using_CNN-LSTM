@@ -1,0 +1,123 @@
+{
+  "metrics": {
+    "num_test_images": 1000,
+    "beam_size": 3,
+    "BLEU-1": 0.6514,
+    "BLEU-2": 0.4838,
+    "BLEU-3": 0.3457,
+    "BLEU-4": 0.2403,
+    "METEOR": 0.4552
+  },
+  "sample_predictions": [
+    {
+      "image_filename": "2509824208_247aca3ea3.jpg",
+      "ground_truth_captions": [
+        "A brown dog is running on the grass .",
+        "A brown dog is running very fast with his tongue out .",
+        "A brown dog running through the grass .",
+        "A brown dog runs on the grass .",
+        "A brown dog runs through the grass ."
+      ],
+      "predicted_caption": "a brown dog running through the grass"
+    },
+    {
+      "image_filename": "3613424631_3ae537624f.jpg",
+      "ground_truth_captions": [
+        "A cyclist sits on some steps with his bike .",
+        "A helmeted man sits on steps with graffiti on them , and a bike nearby .",
+        "A man sits on the stairs next to his bike .",
+        "A man with his bike amid a demolished building .",
+        "Man with a bike sitting next to rubble ."
+      ],
+      "predicted_caption": "a man in a red helmet is riding a bike on a ledge"
+    },
+    {
+      "image_filename": "2774362575_7543b8bf19.jpg",
+      "ground_truth_captions": [
+        "A black and brown dog rests head on lower steps of stairs .",
+        "A black and brown dog rests on a blue couch .",
+        "A black dog looks up with his head on a blue carpeted step .",
+        "A black dog stretches his back on the first step of a staircase .",
+        "The rottweiller is laying with its head and paws on the first step of the green carpeted stair ."
+      ],
+      "predicted_caption": "a black dog is laying on the ground"
+    },
+    {
+      "image_filename": "240583223_e26e17ee96.jpg",
+      "ground_truth_captions": [
+        "A brown dog is running on a dirt path .",
+        "A dog is running down a dirt path .",
+        "A running golden retriever",
+        "A yellow dog running down a sandy path .",
+        "The yellow dog is running on the dirt road ."
+      ],
+      "predicted_caption": "a tan dog running on the sand"
+    },
+    {
+      "image_filename": "309238565_2d5d8dc8bf.jpg",
+      "ground_truth_captions": [
+        "A man and two youngsters are standing in front of a Japanese vending machine .",
+        "Family purchasing standing at a vending machine .",
+        "Three people stand and face video machines .",
+        "Three people stand near a couple of machines , one labeled Sharp .",
+        "Two kids and a man play games at an arcade ."
+      ],
+      "predicted_caption": "a man and a woman are standing in front of a store"
+    },
+    {
+      "image_filename": "2303426046_09cfd7bc4e.jpg",
+      "ground_truth_captions": [
+        "A brown dog jumps in the air .",
+        "A dog appearing to be malnourished is standing on his hind legs about to jump .",
+        "A dog jumps high while outside .",
+        "A dog jumps on a lawn .",
+        "Large brown dog jumping over a bush in a grassy area ."
+      ],
+      "predicted_caption": "a brown dog is running through a field"
+    },
+    {
+      "image_filename": "2693425189_47740c22ed.jpg",
+      "ground_truth_captions": [
+        "A boy holding a large foam wand waves it near a swimming pool .",
+        "A boy plays with a foam noodle toy by a pool .",
+        "a boy plays with a noodle by the pool .",
+        "A child with a water noodle .",
+        "A little boy wearing blue shorts is holding a yellow noodle over a pool ."
+      ],
+      "predicted_caption": "a little boy is playing with a yellow toy in the background"
+    },
+    {
+      "image_filename": "3710353645_8fbfaa4175.jpg",
+      "ground_truth_captions": [
+        "A girl in a pink dress in midair over a large yellow object .",
+        "A girl in a pink shirt has jumped into the air .",
+        "A girl is jumping .",
+        "a young girl jumping through the air on a playground .",
+        "A young girl wearing a pink dress jumps through the air over playground equipment ."
+      ],
+      "predicted_caption": "a girl is jumping up a yellow slide"
+    },
+    {
+      "image_filename": "441398149_297146e38d.jpg",
+      "ground_truth_captions": [
+        "A female jogger wearing red .",
+        "A girl with headphones is running next to some street signs .",
+        "A woman in a red outfit is jogging next to several street signs .",
+        "A woman jogging across an intersection .",
+        "The lady in red shorts jogs near a stop sign while listening to music ."
+      ],
+      "predicted_caption": "a young boy in a red shirt and a red shirt is standing in front of a tree"
+    },
+    {
+      "image_filename": "1277743944_f4e8c78403.jpg",
+      "ground_truth_captions": [
+        "A boy dressed in khaki shorts and a red shirt runs on a beach with green , white and blue structures and a half moon behind him .",
+        "A boy in a red sweater running on the beach",
+        "A boy wearing a red shirt runs along a beach .",
+        "A boy wearing a red sweater runs along a colorful beach .",
+        "Young boy in red runs on beach and passes white , blue and green beach huts ."
+      ],
+      "predicted_caption": "two men play on a beach"
+    }
+  ]
+}

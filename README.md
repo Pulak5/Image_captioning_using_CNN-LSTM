@@ -1,98 +1,252 @@
-# Image Captioning with CNN-LSTM & Bahdanau Attention
+# Image Captioning with CNN-LSTM & Bahdanau Spatial Attention
 
-A production-ready PyTorch implementation of an **Encoder-Decoder Image Captioning system** using a pretrained **ResNet-50** spatial encoder and an **LSTM** decoder with **Bahdanau (Additive) Soft Attention** (*Show, Attend and Tell*), trained and evaluated on the **Flickr8k** dataset.
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![TorchVision](https://img.shields.io/badge/TorchVision-ResNet--50-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/vision/stable/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.32%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Dataset](https://img.shields.io/badge/Dataset-Flickr8k-0F766E)](https://forms.illinois.edu/sec/1713398)
+
+A clean, modular PyTorch implementation of an **Encoder–Decoder Image Captioning** system using a **ResNet-50** spatial feature extractor and an **LSTM** decoder with **Bahdanau (Additive) Soft Attention** (*Show, Attend and Tell*, Xu et al., 2015), trained and evaluated on the **Flickr8k** benchmark.
 
 ---
 
-## Architecture Overview
+## Overview
 
-1. **CNN Encoder (`src/encoder.py`)**
-   - Uses `torchvision.models.resnet50(weights=ResNet50_Weights.DEFAULT)` with `avgpool` and `fc` removed.
-   - Applies `AdaptiveAvgPool2d((14, 14))` to produce spatial feature maps of shape `(B, 196, 2048)`.
-   - Keeps weights frozen initially and optionally unfreezes `layer4` for fine-tuning.
+Traditional CNN–LSTM captioning baselines compress an image into a single global feature vector via average pooling before decoding, discarding spatial layout and forcing the language model to rely on a static representation. This repository implements **spatial soft attention** over a $14 \times 14$ convolutional feature grid so the decoder can dynamically attend to relevant image regions at every generated word.
 
-2. **Bahdanau Attention (`src/attention.py`)**
-   - Computes additive alignment scores between the 196 spatial regions and the previous LSTM hidden state $h_{t-1}$:
+### Key Features
+- **Spatial $14 \times 14$ ResNet-50 Encoder:** Preserves localized visual features (`196 × 2048`) rather than collapsing them via global pooling.
+- **Context-Gated Bahdanau Attention Decoder:** Computes additive alignment scores at each timestep and modulates the visual context vector with a learned sigmoid gate before stepping the `LSTMCell`.
+- **Doubly Stochastic Attention Regularization:** Encourages the model to distribute attention across the full spatial grid over the course of a caption ($\alpha_c = 1.0$).
+- **Two-Phase Fine-Tuning:** Supports frozen-backbone training followed by optional unfreezing of ResNet `layer4` (`--fine_tune` or `fine_tune_from_epoch`).
+- **Length-Normalized Beam Search:** Decodes fluent captions with tunable beam width $k$ and length penalty $\alpha$, alongside Greedy decoding.
+- **Interactive Streamlit Attention Visualizer:** Upload any image to generate captions and inspect word-by-word spatial attention heatmaps overlaid on the source image.
+
+---
+
+## Architecture & Pipeline Breakdown
+
+```text
+Input Image (3 × 224 × 224)
+        │
+        ▼
+┌───────────────────────────────────────┐
+│  CNNEncoder (ResNet-50 + 14×14 Pool)  │ ──► Spatial Grid: A ∈ ℝ^(196 × 2048)
+└───────────────────────────────────────┘
+        │
+        ├──► Mean Pool ──► Init (h₀, c₀)
+        │
+        ▼  (at each decoding step t)
+┌───────────────────────────────────────┐
+│  BahdanauAttention                    │ ──► Alignment α_t ∈ ℝ^196, Context z_t ∈ ℝ^2048
+└───────────────────────────────────────┘
+        │
+        ▼  (Sigmoid Gate: β_t = σ(W_β h_{t-1}))
+┌───────────────────────────────────────┐
+│  LSTMDecoderWithAttention             │ ──► Token Logits P(y_t | y_{<t}, A)
+└───────────────────────────────────────┘
+        │
+        ▼
+  Greedy / Length-Normalized Beam Search ──► Caption + Word-by-Word Attention Maps
+```
+
+1. **Encoder (`src/encoder.py` — `CNNEncoder`):**
+   - Uses `torchvision.models.resnet50` truncated before `avgpool` and `fc`, followed by `AdaptiveAvgPool2d((14, 14))` to produce a $196 \times 2048$ spatial feature grid per image.
+   - Keeps backbone weights frozen by default; optionally unfreezes `layer4` for fine-tuning (`fine_tune=True`).
+   - Supports `pretrained=False` during inference/evaluation so loading `best_model.pth` does not trigger redundant ImageNet weight downloads.
+
+2. **Attention (`src/attention.py` — `BahdanauAttention`):**
+   - Computes additive alignment scores between the 196 spatial locations $a_i$ and the previous decoder hidden state $h_{t-1}$:
      $$e_{t,i} = v_a^\top \text{ReLU}(W_e a_i + W_d h_{t-1}), \quad \alpha_t = \text{softmax}(e_t)$$
-   - Produces the context vector $z_t = \sum_{i=1}^{196} \alpha_{t,i} a_i$.
+   - Produces the weighted spatial context vector $z_t = \sum_{i=1}^{196} \alpha_{t,i} a_i$ and attention weights $\alpha_t \in \mathbb{R}^{196}$.
 
-3. **LSTM Decoder with Context Gating (`src/decoder.py`)**
-   - Initializes `(h_0, c_0)` from the mean spatial features.
-   - Applies a learned sigmoid gate $\beta_t = \sigma(W_\beta h_{t-1})$ to the attention context before stepping `nn.LSTMCell`.
+3. **Decoder (`src/decoder.py` — `LSTMDecoderWithAttention`):**
+   - Initializes $(h_0, c_0)$ via linear projections of the mean spatial features $\frac{1}{196}\sum_i a_i$.
+   - Embeds input tokens into $512$-dimensional vectors, computes a learned sigmoid context gate $\beta_t = \sigma(W_\beta h_{t-1})$ applied to $z_t$, and steps a $512$-dimensional `nn.LSTMCell` with dropout ($0.5$) before projecting to vocabulary logits.
    - Trained with packed `CrossEntropyLoss(ignore_index=0)` plus doubly stochastic attention regularization:
-     $$\mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \cdot \mathbb{E}\left[\left(1 - \sum_t \alpha_{t,i}\right)^2\right]$$
+     $$\mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \cdot \mathbb{E}\left[\left(1 - \sum_t \alpha_{t,i}\right)^2\right], \quad \alpha_c = 1.0$$
 
-4. **Inference & Visualization (`src/model.py`, `src/visualize.py`, `app/app.py`)**
-   - Supports **Greedy Decoding** and length-normalized **Beam Search** ($\text{score} = \frac{\log P(y)}{|y|^\alpha}$).
-   - Upsamples `(14, 14)` attention weights to `(224, 224)` with bicubic interpolation and Gaussian smoothing for word-by-word visual grounding.
+4. **Inference (`src/model.py`):**
+   - **Greedy Decoding:** Selects the highest-probability token at each step up to `max_len`.
+   - **Length-Normalized Beam Search:** Maintains $k$ active hypotheses (default $k=3$) ranked by $\text{score} = \frac{\log P(y)}{|y|^\alpha}$ and returns both the winning caption and aligned $(T, 14, 14)$ attention maps.
 
 ---
 
-## Project Structure
+## Experimental Results (Flickr8k Test Split — 1,000 Images, Beam Size = 3)
+
+### Training Summary
+- **Vocabulary:** `3,513` tokens (`min_word_freq=3`, including `<pad>`, `<start>`, `<end>`, `<unk>`)
+- **Dataset Splits:** `6,000` training images (`30,000` caption pairs), `1,000` validation images, `1,000` test images
+- **Best Checkpoint:** **Epoch 13** with Validation BLEU-4 = **`0.2590`** (`outputs/training_history.json`)
+
+### Test Set Metrics (`outputs/test_evaluation.json`)
+
+| Metric | Test Score (`beam_size = 3`) |
+| :--- | :---: |
+| **BLEU-1** | **0.6514** |
+| **BLEU-2** | **0.4838** |
+| **BLEU-3** | **0.3457** |
+| **BLEU-4** | **0.2403** |
+| **METEOR** | **0.4552** |
+
+### Artifacts & Qualitative Attention Visualizations
+- **`outputs/training_history.json`**: Per-epoch training loss, validation loss, validation BLEU-4, and decoder learning rate across all 20 epochs.
+- **`outputs/test_evaluation.json`**: Corpus BLEU-1–4 and METEOR scores along with ground-truth vs. predicted captions for sample test images.
+- **`outputs/sample_attentions/`**: Word-by-word spatial attention grids generated during evaluation (`zoom` bicubic upsampling + Gaussian smoothing):
+
+| Predicted Caption | Spatial Attention Grid |
+| :--- | :--- |
+| *"a brown dog running through the grass"* | ![Attention Grid 0](outputs/sample_attentions/attention_0_2509824208_247aca3ea3.png) |
+| *"a man in a red helmet is riding a bike on a ledge"* | ![Attention Grid 1](outputs/sample_attentions/attention_1_3613424631_3ae537624f.png) |
+| *"a black dog is laying on the ground"* | ![Attention Grid 2](outputs/sample_attentions/attention_2_2774362575_7543b8bf19.png) |
+| *"a tan dog running on the sand"* | ![Attention Grid 3](outputs/sample_attentions/attention_3_240583223_e26e17ee96.png) |
+| *"a man and a woman are standing in front of a store"* | ![Attention Grid 4](outputs/sample_attentions/attention_4_309238565_2d5d8dc8bf.png) |
+
+---
+
+## Repository Structure
 
 ```text
 image-captioning-cnn-lstm/
+├── app/
+│   └── app.py                        # Interactive Streamlit demo & attention visualizer
+├── checkpoints/                      # Saved model weights (best_model.pth) & vocab.json
 ├── configs/
-│   └── config.yaml
+│   └── config.yaml                   # Paths, data, model, and training hyperparameters
+├── outputs/
+│   ├── sample_attentions/            # Word-by-word attention heatmap PNGs
+│   ├── test_evaluation.json          # Test metrics (BLEU-1..4, METEOR) & sample predictions
+│   └── training_history.json         # Epoch-by-epoch training & validation metrics
 ├── src/
 │   ├── __init__.py
-│   ├── vocab.py
-│   ├── dataset.py
-│   ├── encoder.py
-│   ├── attention.py
-│   ├── decoder.py
-│   ├── model.py
-│   ├── train.py
-│   ├── evaluate.py
-│   └── visualize.py
-├── app/
-│   └── app.py
-├── requirements.txt
+│   ├── attention.py                  # Bahdanau additive soft attention module
+│   ├── dataset.py                    # Flickr8k loader, transforms, and collate_fn
+│   ├── decoder.py                    # Context-gated LSTM decoder with attention
+│   ├── encoder.py                    # ResNet-50 spatial feature extractor (14×14×2048)
+│   ├── evaluate.py                   # Test-set evaluation (BLEU-1..4, METEOR) & plotting
+│   ├── model.py                      # End-to-end model + Greedy & Beam Search decoding
+│   ├── train.py                      # Training loop, LR scheduling, checkpointing
+│   ├── visualize.py                  # Attention overlay rendering with Matplotlib/SciPy
+│   └── vocab.py                      # Tokenizer, Vocabulary builder, JSON save/load
+├── requirements.txt                  # Python dependencies
 └── README.md
 ```
 
 ---
 
-## Setup
+## Setup & Installation
 
-### 1. Install Dependencies
+### 1. Clone the Repository
+```bash
+git clone <repository-url>
+cd image-captioning-cnn-lstm
+```
+
+### 2. Create a Python 3.10+ Environment
+Using `venv`:
+```bash
+python -m venv .venv
+# Linux / macOS
+source .venv/bin/activate
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+```
+Or using Conda:
+```bash
+conda create -n image-captioning python=3.10 -y
+conda activate image-captioning
+```
+
+### 3. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. Prepare Flickr8k Dataset
-Place the Flickr8k dataset under `data/flickr8k/`. Both standard directory layouts are supported automatically:
-
-- **Kaggle format:**
-  - `data/flickr8k/Images/*.jpg`
-  - `data/flickr8k/captions.txt` (`image,caption` CSV)
-- **Classic format:**
-  - `data/flickr8k/Flicker8k_Dataset/*.jpg`
-  - `data/flickr8k/Flickr8k.token.txt`
-  - Optional split files: `Flickr_8k.trainImages.txt`, `Flickr_8k.devImages.txt`, `Flickr_8k.testImages.txt` (if absent, a deterministic 6,000 / 1,000 / 1,000 split is generated using `seed: 42`).
+### 4. Download NLTK WordNet Resources (Required for METEOR)
+```bash
+python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"
+```
 
 ---
 
-## Usage
+## Dataset Preparation (Flickr8k)
 
-### Train
+Place the Flickr8k dataset under `data/flickr8k/`. The data loader in `src/dataset.py` automatically detects both standard directory layouts:
+
+1. **Kaggle Format (default in `configs/config.yaml`):**
+   - Images: `data/flickr8k/Images/*.jpg`
+   - Captions: `data/flickr8k/captions.txt` (CSV with `image,caption` header)
+2. **Classic Format:**
+   - Images: `data/flickr8k/Flicker8k_Dataset/*.jpg`
+   - Captions: `data/flickr8k/Flickr8k.token.txt`
+   - Optional official split files: `Flickr_8k.trainImages.txt`, `Flickr_8k.devImages.txt`, `Flickr_8k.testImages.txt`
+
+If the official split files are not present, `load_flickr8k_splits()` generates a deterministic **6,000 / 1,000 / 1,000** (train / val / test) split using `seed: 42`.
+
+---
+
+## Usage Guide
+
+### 1. Training
+Train the model from scratch using `configs/config.yaml`:
 ```bash
-python -m src.train --config configs/config.yaml
+python -m src.train --config configs/config.yaml --fine_tune
 ```
-Optional flags:
-- `--resume checkpoints/latest_checkpoint.pth`: Resume training from a saved checkpoint.
-- `--fine_tune`: Unfreeze ResNet `layer4` from epoch 1.
 
-Checkpoints (`best_model.pth`, `latest_checkpoint.pth`, `vocab.json`) are saved to `checkpoints/`, and training metrics are logged to `outputs/training_history.json`.
+**CLI Flags:**
+- `--config`: Path to the YAML configuration file (default: `configs/config.yaml`).
+- `--fine_tune`: Unfreeze ResNet-50 `layer4` from Epoch 1 (otherwise `fine_tune_encoder` / `fine_tune_from_epoch` in `configs/config.yaml` governs encoder unfreezing).
+- `--resume`: Path to a saved checkpoint (e.g., `--resume checkpoints/latest_checkpoint.pth`) to resume training state, optimizer, and epoch history.
 
-### Evaluate on Test Set
+Checkpoints (`best_model.pth`, `latest_checkpoint.pth`, `vocab.json`) are saved to `checkpoints/`, and epoch metrics are written to `outputs/training_history.json`.
+
+### 2. Test-Set Evaluation
+Evaluate a trained checkpoint on the 1,000-image Flickr8k test split:
 ```bash
-python -m src.evaluate --config configs/config.yaml --checkpoint checkpoints/best_model.pth --beam_size 3
+python -m src.evaluate --config configs/config.yaml --checkpoint checkpoints/best_model.pth
 ```
-Computes Corpus **BLEU-1, BLEU-2, BLEU-3, BLEU-4** and **METEOR** across the 1,000 test images, saves qualitative samples to `outputs/test_evaluation.json`, and exports attention grids to `outputs/sample_attentions/`.
 
-### Launch Streamlit Demo
+**CLI Flags:**
+- `--config`: Path to the YAML configuration file (default: `configs/config.yaml`).
+- `--checkpoint`: Path to the model checkpoint to evaluate (default: `checkpoints/best_model.pth`).
+- `--beam_size`: Optional override for beam width during decoding (defaults to `training.beam_size` in `configs/config.yaml`).
+
+Outputs are saved to `outputs/test_evaluation.json` and `outputs/sample_attentions/`.
+
+### 3. Interactive Streamlit Web App
+Ensure your trained model checkpoint and vocabulary are placed at:
+- `checkpoints/best_model.pth`
+- `checkpoints/vocab.json`
+
+Then launch the Streamlit interface:
 ```bash
 streamlit run app/app.py
 ```
-Upload any image to generate captions with Greedy or Beam Search decoding and inspect word-by-word Bahdanau attention heatmaps.
+Upload any `.jpg`, `.jpeg`, or `.png` image to switch between **Beam Search** (adjustable beam width $k$ and length penalty $\alpha$) and **Greedy** decoding, view inference latency, and inspect word-by-word spatial attention maps.
+
+---
+
+## Configuration Reference
+
+Key hyperparameters defined in [`configs/config.yaml`](configs/config.yaml):
+
+| Section | Parameter | Default | Description |
+| :--- | :--- | :---: | :--- |
+| `data` | `min_word_freq` | `3` | Minimum token frequency to include in vocabulary |
+| `data` | `max_caption_len` | `30` | Maximum caption length (tokens) during training/inference |
+| `data` | `image_size` | `224` | Input image resolution (`224 × 224`) |
+| `data` | `batch_size` | `64` | Mini-batch size for training and validation |
+| `data` | `seed` | `42` | Random seed for reproducibility and dataset splitting |
+| `model` | `encoder_dim` | `2048` | ResNet-50 spatial feature channel dimension |
+| `model` | `attention_dim` | `512` | Hidden dimension of the Bahdanau attention projection |
+| `model` | `embed_dim` | `512` | Word embedding dimension |
+| `model` | `decoder_dim` | `512` | LSTM decoder hidden state dimension |
+| `model` | `dropout` | `0.5` | Dropout probability applied before the output linear layer |
+| `training` | `epochs` | `20` | Total training epochs |
+| `training` | `encoder_lr` | `1.0e-4` | AdamW learning rate for fine-tuned ResNet `layer4` |
+| `training` | `decoder_lr` | `4.0e-4` | AdamW learning rate for attention and LSTM decoder |
+| `training` | `weight_decay` | `1.0e-4` | L2 weight decay coefficient |
+| `training` | `grad_clip` | `5.0` | Gradient norm clipping threshold |
+| `training` | `alpha_c` | `1.0` | Doubly stochastic attention regularization weight |
+| `training` | `fine_tune_from_epoch` | `10` | Epoch at which to unfreeze encoder `layer4` (when enabled) |
+| `training` | `beam_size` | `3` | Default beam width for validation and test evaluation |

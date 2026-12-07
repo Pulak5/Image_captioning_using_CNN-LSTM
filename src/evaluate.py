@@ -109,6 +109,7 @@ def main() -> None:
         decoder_dim=int(model_cfg["decoder_dim"]),
         dropout=float(model_cfg["dropout"]),
         fine_tune_encoder=False,
+        pretrained=False,
     ).to(device)
 
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
