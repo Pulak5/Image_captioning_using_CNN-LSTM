@@ -46,32 +46,26 @@ flowchart TD
     style G fill:#f1f5f9,stroke:#0f172a,color:#0f172a
 ```
 
-1. **Encoder (`src/encoder.py` — `CNNEncoder`):**
-   - Uses `torchvision.models.resnet50` truncated before `avgpool` and `fc`, followed by `AdaptiveAvgPool2d((14, 14))` to produce a $196 \times 2048$ spatial feature grid per image.
-   - Keeps backbone weights frozen by default; optionally unfreezes `layer4` for fine-tuning (`fine_tune=True`).
-   - Supports `pretrained=False` during inference/evaluation so loading `best_model.pth` does not trigger redundant ImageNet weight downloads.
+### 1. Encoder (`src/encoder.py` — `CNNEncoder`)
+- Uses `torchvision.models.resnet50` truncated before `avgpool` and `fc`, followed by `AdaptiveAvgPool2d((14, 14))` to produce a $196 \times 2048$ spatial feature grid per image.
+- Keeps backbone weights frozen by default; optionally unfreezes `layer4` for fine-tuning (`fine_tune=True`).
+- Supports `pretrained=False` during inference and evaluation so loading `best_model.pth` does not trigger redundant ImageNet weight downloads.
 
-2. **Attention (`src/attention.py` — `BahdanauAttention`):**
-   - Computes additive alignment scores between the 196 spatial locations $a_i$ and the previous decoder hidden state $h_{t-1}$:
+### 2. Attention (`src/attention.py` — `BahdanauAttention`)
+- Computes additive alignment scores between the 196 spatial locations $a_i$ and the previous decoder hidden state $h_{t-1}$, then normalizes them with softmax and computes the weighted context vector $z_t = \sum_{i=1}^{196} \alpha_{t,i} a_i$ with $\alpha_t \in \mathbb{R}^{196}$:
 
-      ```math
-      e_{t,i} = v_a^\top \text{ReLU}(W_e a_i + W_d h_{t-1}), \quad \alpha_t = \text{softmax}(e_t)
-      ```
+$$e_{t,i} = v_a^\top \text{ReLU}(W_e a_i + W_d h_{t-1}), \qquad \alpha_t = \text{softmax}(e_t)$$
 
-   - Produces the weighted spatial context vector $z_t = \sum_{i=1}^{196} \alpha_{t,i} a_i$ and attention weights $\alpha_t \in \mathbb{R}^{196}$.
+### 3. Decoder (`src/decoder.py` — `LSTMDecoderWithAttention`)
+- Initializes $(h_0, c_0)$ via linear projections of the mean spatial features $\frac{1}{196}\sum_i a_i$.
+- Embeds input tokens into $512$-dimensional vectors, computes a learned sigmoid context gate $\beta_t = \sigma(W_\beta h_{t-1})$ applied to $z_t$, and steps a $512$-dimensional `nn.LSTMCell` with dropout ($0.5$) before projecting to vocabulary logits.
+- Trained with packed `CrossEntropyLoss(ignore_index=0)` plus doubly stochastic attention regularization ($\alpha_c = 1.0$):
 
-3. **Decoder (`src/decoder.py` — `LSTMDecoderWithAttention`):**
-   - Initializes $(h_0, c_0)$ via linear projections of the mean spatial features $\frac{1}{196}\sum_i a_i$.
-   - Embeds input tokens into $512$-dimensional vectors, computes a learned sigmoid context gate $\beta_t = \sigma(W_\beta h_{t-1})$ applied to $z_t$, and steps a $512$-dimensional `nn.LSTMCell` with dropout ($0.5$) before projecting to vocabulary logits.
-   - Trained with packed `CrossEntropyLoss(ignore_index=0)` plus doubly stochastic attention regularization ($\alpha_c = 1.0$):
+$$\mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \sum_{i=1}^{196} \left(1 - \sum_{t=1}^{T} \alpha_{t,i}\right)^2$$
 
-      ```math
-      \mathcal{L} = \mathcal{L}_{\text{CE}} + \alpha_c \cdot \mathbb{E}\left[\left(1 - \sum_{t} \alpha_{t,i}\right)^2\right]
-      ```
-
-4. **Inference (`src/model.py`):**
-   - **Greedy Decoding:** Selects the highest-probability token at each step up to `max_len`.
-   - **Length-Normalized Beam Search:** Maintains $k$ active hypotheses (default $k=3$) ranked by $\text{score} = \frac{\log P(y)}{\vert{}y\vert{}^\alpha}$ and returns both the winning caption and aligned $(T, 14, 14)$ attention maps.
+### 4. Inference (`src/model.py`)
+- **Greedy Decoding:** Selects the highest-probability token at each step up to `max_len`.
+- **Length-Normalized Beam Search:** Maintains $k$ active hypotheses (default $k=3$) ranked by $\text{score} = \frac{\log P(y)}{\vert{}y\vert{}^\alpha}$ and returns both the winning caption and aligned $(T, 14, 14)$ attention maps.
 
 ---
 
@@ -141,7 +135,7 @@ image-captioning-cnn-lstm/
 
 ### 1. Clone the Repository
 ```bash
-git clone [https://github.com/Pulak5/Image_captioning_using_CNN-LSTM.git](https://github.com/Pulak5/Image_captioning_using_CNN-LSTM.git)
+git clone https://github.com/Pulak5/Image_captioning_using_CNN-LSTM.git
 cd Image_captioning_using_CNN-LSTM
 ```
 
